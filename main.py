@@ -1,14 +1,19 @@
 from fastapi import FastAPI, HTTPException
-from typing import List
+from pydantic import BaseModel
+from typing import List, Optional
 
 app = FastAPI()
 
-# In-memory "database" — just a Python list.
 tasks: List[dict] = [
     {"id": 1, "title": "Buy milk", "done": False},
     {"id": 2, "title": "Walk the dog", "done": True},
     {"id": 3, "title": "Finish W2 assignment", "done": False},
 ]
+next_id = len(tasks) + 1
+
+
+class TaskCreate(BaseModel):
+    title: Optional[str] = None
 
 
 @app.get("/")
@@ -40,3 +45,17 @@ def get_task(task_id: int):
         if t["id"] == task_id:
             return t
     raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+
+
+@app.post("/tasks", status_code=201)
+def create_task(payload: TaskCreate):
+    """Creates a new task. The server never trusts the client: title is required."""
+    global next_id
+    title = payload.title.strip() if payload.title else ""
+    if not title:
+        raise HTTPException(status_code=400, detail="title is required and cannot be empty")
+
+    new_task = {"id": next_id, "title": title, "done": False}
+    tasks.append(new_task)
+    next_id += 1
+    return new_task
