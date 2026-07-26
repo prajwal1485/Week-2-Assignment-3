@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -14,6 +14,11 @@ next_id = len(tasks) + 1
 
 class TaskCreate(BaseModel):
     title: Optional[str] = None
+
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = None
+    done: Optional[bool] = None
 
 
 @app.get("/")
@@ -59,3 +64,31 @@ def create_task(payload: TaskCreate):
     tasks.append(new_task)
     next_id += 1
     return new_task
+
+
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, payload: TaskUpdate):
+    """Replaces a task's title and/or done. 404 if unknown, 400 if the body is empty/invalid."""
+    for t in tasks:
+        if t["id"] == task_id:
+            if payload.title is not None:
+                title = payload.title.strip()
+                if not title:
+                    raise HTTPException(status_code=400, detail="title cannot be empty")
+                t["title"] = title
+            if payload.done is not None:
+                t["done"] = payload.done
+            if payload.title is None and payload.done is None:
+                raise HTTPException(status_code=400, detail="provide at least title or done")
+            return t
+    raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int):
+    """Removes a task. 404 if unknown."""
+    for i, t in enumerate(tasks):
+        if t["id"] == task_id:
+            tasks.pop(i)
+            return Response(status_code=204)
+    raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
