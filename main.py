@@ -1,8 +1,20 @@
+"""
+Task API — a small in-memory CRUD API for a to-do list.
+FlyRank Internship · Backend Track · W2 · A1
+
+Run with:  uvicorn main:app --reload --port 8000
+Docs at:   http://localhost:8000/docs
+"""
+
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 from typing import List, Optional
 
-app = FastAPI()
+app = FastAPI(
+    title="Task API",
+    version="1.0",
+    description="A tiny in-memory to-do list API built for the FlyRank Backend Internship, Week 2.",
+)
 
 tasks: List[dict] = [
     {"id": 1, "title": "Buy milk", "done": False},
@@ -21,7 +33,7 @@ class TaskUpdate(BaseModel):
     done: Optional[bool] = None
 
 
-@app.get("/")
+@app.get("/", summary="API info")
 def read_root():
     """Describes this API and lists its main endpoints."""
     return {
@@ -31,19 +43,19 @@ def read_root():
     }
 
 
-@app.get("/health")
+@app.get("/health", summary="Health check")
 def health_check():
     """Used to confirm the server is alive and responding."""
     return {"status": "ok"}
 
 
-@app.get("/tasks")
+@app.get("/tasks", summary="List tasks")
 def list_tasks():
     """Returns all tasks."""
     return tasks
 
 
-@app.get("/tasks/{task_id}")
+@app.get("/tasks/{task_id}", summary="Get a single task")
 def get_task(task_id: int):
     """Returns one task by id, or 404 if it doesn't exist."""
     for t in tasks:
@@ -52,7 +64,7 @@ def get_task(task_id: int):
     raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
 
 
-@app.post("/tasks", status_code=201)
+@app.post("/tasks", status_code=201, summary="Create a task")
 def create_task(payload: TaskCreate):
     """Creates a new task. The server never trusts the client: title is required."""
     global next_id
@@ -66,7 +78,7 @@ def create_task(payload: TaskCreate):
     return new_task
 
 
-@app.put("/tasks/{task_id}")
+@app.put("/tasks/{task_id}", summary="Update a task")
 def update_task(task_id: int, payload: TaskUpdate):
     """Replaces a task's title and/or done. 404 if unknown, 400 if the body is empty/invalid."""
     for t in tasks:
@@ -84,7 +96,7 @@ def update_task(task_id: int, payload: TaskUpdate):
     raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
 
 
-@app.delete("/tasks/{task_id}", status_code=204)
+@app.delete("/tasks/{task_id}", status_code=204, summary="Delete a task")
 def delete_task(task_id: int):
     """Removes a task. 404 if unknown."""
     for i, t in enumerate(tasks):
