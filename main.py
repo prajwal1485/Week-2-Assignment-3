@@ -8,7 +8,7 @@ Docs at:   http://localhost:8000/docs
 
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Optional, List
 
 app = FastAPI(
     title="Task API",
@@ -16,13 +16,24 @@ app = FastAPI(
     description="A tiny in-memory to-do list API built for the FlyRank Backend Internship, Week 2.",
 )
 
-tasks: List[dict] = [
+# ---------------------------------------------------------------------------
+# In-memory "database" — just a Python list. Resets every time the server
+# restarts. That's the point this week: databases (next week) fix that.
+# ---------------------------------------------------------------------------
+
+SEED_TASKS = [
     {"id": 1, "title": "Buy milk", "done": False},
     {"id": 2, "title": "Walk the dog", "done": True},
     {"id": 3, "title": "Finish W2 assignment", "done": False},
 ]
-next_id = len(tasks) + 1
 
+tasks: List[dict] = [t.copy() for t in SEED_TASKS]
+next_id: int = len(SEED_TASKS) + 1
+
+
+# ---------------------------------------------------------------------------
+# Request/response models
+# ---------------------------------------------------------------------------
 
 class TaskCreate(BaseModel):
     title: Optional[str] = None
@@ -32,6 +43,10 @@ class TaskUpdate(BaseModel):
     title: Optional[str] = None
     done: Optional[bool] = None
 
+
+# ---------------------------------------------------------------------------
+# Stage 1 — root & health
+# ---------------------------------------------------------------------------
 
 @app.get("/", summary="API info")
 def read_root():
@@ -49,24 +64,40 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.get("/tasks", summary="List tasks")
-def list_tasks():
-    """Returns all tasks."""
-    return tasks
+# ---------------------------------------------------------------------------
+# Stage 2 — Read
+# ---------------------------------------------------------------------------
+
+@app.get("/tasks", summary="List tasks (optionally filter/search)")
+def list_tasks(done: Optional[bool] = None, search: Optional[str] = None):
+    """
+    Returns all tasks. Optional query params (extras):
+    - done=true/false -> only tasks matching that status
+    - search=word -> only tasks whose title contains the word (case-insensitive)
+    """
+    result = tasks
+    if done is not None:
+        result = [t for t in result if t["done"] == done]
+    if search:
+        needle = search.lower()
+        result = [t for t in result if needle in t["title"].lower()]
+    return result
 
 
 @app.get("/tasks/{task_id}", summary="Get a single task")
 def get_task(task_id: int):
-    """Returns one task by id, or 404 if it doesn't exist."""
     for t in tasks:
         if t["id"] == task_id:
             return t
     raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
 
 
+# ---------------------------------------------------------------------------
+# Stage 3 — Create
+# ---------------------------------------------------------------------------
+
 @app.post("/tasks", status_code=201, summary="Create a task")
 def create_task(payload: TaskCreate):
-    """Creates a new task. The server never trusts the client: title is required."""
     global next_id
     title = payload.title.strip() if payload.title else ""
     if not title:
@@ -78,9 +109,12 @@ def create_task(payload: TaskCreate):
     return new_task
 
 
+# ---------------------------------------------------------------------------
+# Stage 4 — Update & Delete
+# ---------------------------------------------------------------------------
+
 @app.put("/tasks/{task_id}", summary="Update a task")
 def update_task(task_id: int, payload: TaskUpdate):
-    """Replaces a task's title and/or done. 404 if unknown, 400 if the body is empty/invalid."""
     for t in tasks:
         if t["id"] == task_id:
             if payload.title is not None:
@@ -98,9 +132,27 @@ def update_task(task_id: int, payload: TaskUpdate):
 
 @app.delete("/tasks/{task_id}", status_code=204, summary="Delete a task")
 def delete_task(task_id: int):
-    """Removes a task. 404 if unknown."""
     for i, t in enumerate(tasks):
         if t["id"] == task_id:
             tasks.pop(i)
             return Response(status_code=204)
     raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
+
+
+# ---------------------------------------------------------------------------
+# Extras — stats & reset
+# ---------------------------------------------------------------------------
+
+@app.get("/stats", summary="Task stats (extra)")
+def get_stats():
+    total = len(tasks)
+    done = sum(1 for t in tasks if t["done"])
+    return {"total": total, "done": done, "open": total - done}
+
+
+@app.post("/reset", summary="Reset to seed tasks (extra)")
+def reset_tasks():
+    global tasks, next_id
+    tasks = [t.copy() for t in SEED_TASKS]
+    next_id = len(SEED_TASKS) + 1
+    return {"message": "Tasks reset to seed data", "tasks": tasks}
